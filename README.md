@@ -151,8 +151,10 @@ Run `pre-commit install` after cloning. The gates:
 
 - `tofu fmt` / `tofu validate` — style and schema correctness, per stack.
 - `tflint` — provider-aware argument linting.
-- `tofu test` — 6 purchase-stack and 26 runtime-stack tests, all mocked and plan-only: they prove the purchase gating, preconditions, and validations **without AWS credentials and without spending anything**. Run them from each stack directory.
+- `tofu test` — 7 purchase-stack, 26 runtime-stack and 9 model-additions tests, all mocked and plan-only: they prove the purchase gating, preconditions, and validations **without AWS credentials and without spending anything**. Run them from each stack directory.
 - Dev boxes: 23 plan tests in `stacks/devbox` (`tofu test`), and 180 offline Python tests for the Lambda code, the boot script and the helper scripts (`pytest stacks/devbox`; setup in [docs/devbox.md](docs/devbox.md#tests)). `ruff`, `shellcheck` and `gitleaks` run as pre-commit hooks.
 - The `tofu_trivy` and `tofu_docs` hooks ship commented out in `.pre-commit-config.yaml` — enable them once `trivy` / `terraform-docs` are installed locally.
+
+CI ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs `tofu test` in every stack that has a `tests/` directory, and the dev-box Python tests, on each pull request and on `main`. It holds no AWS credentials and needs none.
 
 No gate performs a real AWS apply. Real-account smoke checks (connecting, mounting `/data`) are operator steps documented in [docs/runbooks.md](docs/runbooks.md).
