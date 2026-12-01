@@ -1,0 +1,41 @@
+# Slack app manifest for the dev-box bot (docs/devbox.md, "Setting up").
+#
+# https://api.slack.com/apps -> Create New App -> From a manifest -> paste this.
+# After the first `tofu apply`, replace both request URLs below with the
+# stack's slack_request_url output (App Manifest page in Slack, then Save).
+#
+# No secrets here. The signing secret and bot token Slack shows you after
+# install go into Secrets Manager with the put_slack_secret_command output,
+# and nowhere else.
+display_information:
+  name: GPU Dev Boxes
+  description: Start, stop and check on-demand GPU dev boxes.
+  background_color: "#282C2E"
+features:
+  app_home:
+    home_tab_enabled: false
+    # The bot DMs scientists here: "ready", idle nudges, failures.
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: true
+  bot_user:
+    display_name: gpu
+    always_online: false
+  slash_commands:
+    - command: /gpu
+      url: https://REPLACE-WITH-slack_request_url.lambda-url.us-east-2.on.aws/
+      description: Start, stop or check your GPU dev box
+      usage_hint: "up [a100|h100|small] | down | status | help"
+      # Sends @mentions as user IDs, so admins can `/gpu down @someone`.
+      should_escape: true
+oauth_config:
+  scopes:
+    bot:
+      - commands
+      - chat:write
+settings:
+  interactivity:
+    is_enabled: true
+    request_url: https://REPLACE-WITH-slack_request_url.lambda-url.us-east-2.on.aws/
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
