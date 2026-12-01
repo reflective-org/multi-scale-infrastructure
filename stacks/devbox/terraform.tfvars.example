@@ -1,0 +1,82 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. Nothing in this file is
+# secret: the Slack signing secret and bot token never go here (they are set
+# in Secrets Manager with the put_slack_secret_command output).
+
+region      = "us-east-2"
+environment = "production"
+
+# --- Slack identifiers (from the app's Basic Information page; not secrets) ---
+slack_team_id = "T0123ABCD"
+slack_app_id  = "A0123ABCD"
+
+# --- Network -------------------------------------------------------------------
+# Zones that offer your instance types. Check with:
+#   aws ec2 describe-instance-type-offerings --region us-east-2 \
+#     --location-type availability-zone \
+#     --filters Name=instance-type,Values=p4d.24xlarge,p5.4xlarge,p5.48xlarge,g6e.4xlarge,g6e.12xlarge \
+#     --query 'InstanceTypeOfferings[].[InstanceType,Location]' --output text
+# subnet_azs = ["a", "b", "c"]
+# vpc_cidr   = "10.30.0.0/16"
+
+# --- Sizes -----------------------------------------------------------------------
+# `/gpu up` launches default_size; `/gpu up <name>` any other. a100 (p4d.24xlarge,
+# 96 vCPUs) is the default because the account's On-Demand P quota is 128 vCPUs.
+# Once AWS raises it to 192 or more, set default_size = "h100".
+# The l40s sizes are G family: they count against the separate On-Demand G and VT
+# quota (L-DB2E81BA), which is 0 until AWS raises it. If P capacity stays scarce
+# and the G quota comes through, set default_size = "l40s".
+# default_size = "a100"
+# sizes = {
+#   a100  = { instance_type = "p4d.24xlarge", gpus = "8×A100 40GB", hourly_usd = 21.96 }
+#   h100  = { instance_type = "p5.48xlarge",  gpus = "8×H100 80GB", hourly_usd = 55.04 }
+#   small = { instance_type = "p5.4xlarge",   gpus = "1×H100 80GB", hourly_usd = 6.88 }
+#   l40s  = { instance_type = "g6e.4xlarge",  gpus = "1×L40S 48GB", hourly_usd = 3.00 }
+#   l40s4 = { instance_type = "g6e.12xlarge", gpus = "4×L40S 48GB", hourly_usd = 10.49 }
+# }
+
+# --- Scientists --------------------------------------------------------------------
+# Keyed by Linux username. Public keys and Slack member IDs are not secrets.
+scientists = {
+  alice = {
+    uid                 = 2001
+    slack_user_id       = "U0123ALICE"
+    home_volume_gib     = 1000
+    preferred_az_suffix = "b"
+    ssh_public_key      = "ssh-ed25519 AAAAC3Nza...replace-with-alice's-public-key alice@laptop"
+  }
+  # An admin can see and stop everyone's boxes (`/gpu status all`, `/gpu down @x`).
+  # ops = { uid = 2002, slack_user_id = "U0123OPS", home_volume_gib = 200,
+  #         preferred_az_suffix = "a", ssh_public_key = "ssh-ed25519 AAAA...", admin = true }
+}
+
+# --- Instance ------------------------------------------------------------------------
+# After the first apply, copy the resolved_ami_id output here so that later
+# applies (adding a scientist, say) don't move every box to a new GPU driver.
+# ami_id = "ami-0123456789abcdef0"
+# root_volume_size_gib = 150
+
+# Shared canned dataset, copied to each box's local NVMe at boot.
+# canned_data_bucket = "your-canned-data-bucket"
+# canned_data_prefix = "dev/"
+
+# --- Cost safety (defaults shown) ------------------------------------------------------
+# idle_minutes           = 60  # nudge after this long with no GPU, CPU or network activity
+# idle_gpu_threshold_pct = 5
+# idle_busy_cores        = 1   # one core over 50% busy keeps a box alive
+# idle_network_mbps      = 5
+# idle_grace_minutes     = 30  # terminate this long after an unanswered nudge
+# snooze_minutes         = 120
+# max_snoozes            = 3
+# max_session_hours      = 48
+# boot_timeout_minutes   = 25
+# tick_minutes           = 2   # how often the worker checks; also the "ready" message delay
+
+# --- Storage -------------------------------------------------------------------------------
+# snapshot_retention_days          = 14
+# snapshot_time_utc                = "07:00"
+# superseded_volume_retention_days = 14
+# volume_initialization_rate_mibps = 300
+
+# --- Operations ------------------------------------------------------------------------------
+# log_retention_days = 90
+# tags = { CostCenter = "science" }

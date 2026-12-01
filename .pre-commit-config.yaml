@@ -22,3 +22,29 @@ repos:
       # Enable these once `trivy` / `terraform-docs` are installed locally:
       # - id: tofu_trivy
       # - id: tofu_docs
+
+  # Dev-box Lambda code (stacks/devbox/lambda): lint and format.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.20
+    hooks:
+      - id: ruff
+        args: [--config, stacks/devbox/lambda/ruff.toml]
+        files: ^stacks/devbox/lambda/
+      - id: ruff-format
+        args: [--config, stacks/devbox/lambda/ruff.toml]
+        files: ^stacks/devbox/lambda/
+
+  # Shell scripts in scripts/ (the boot templates are linted after rendering
+  # by stacks/devbox/tests/test_boot_script.py).
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        files: ^scripts/.*\.sh$
+
+  # Secret scanning. detect-private-key above catches key material but not API
+  # tokens; gitleaks catches Slack and AWS tokens too. This repo is public.
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks

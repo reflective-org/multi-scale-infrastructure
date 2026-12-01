@@ -89,6 +89,12 @@ The `aws:ResourceTag/Project` condition scopes the grant to instances tagged
 operators who override the default `tags` variable with a different `Project`
 value must update this condition to match.
 
+On-demand dev boxes (`stacks/devbox`) are tagged `Project = multi-scale-devbox`,
+so this policy does not reach them, and they have no SSH ingress for Instance
+Connect to use. Scientists connect to their own box through Session Manager
+with the `multi-scale-devbox-scientist` policy, and admins stop boxes from
+Slack or with the break-glass commands in [devbox.md](devbox.md#break-glass-when-slack-or-the-lambdas-are-down).
+
 ## Notes
 
 - Pushed keys are valid for **60 seconds**; after that, push again. There is

@@ -56,3 +56,15 @@ terraform.rc
 
 # Backend settings (bucket names) for `tofu init -backend-config=backend.hcl`
 backend.hcl
+
+# Dev-box Lambda code: Python caches, the test venv, and the zip OpenTofu builds
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+stacks/devbox/.build/
+.env
+
+# Capacity probe results (scripts/capacity-probe.sh)
+capacity-probe*.csv
