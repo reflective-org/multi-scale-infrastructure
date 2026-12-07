@@ -30,6 +30,27 @@ execution: code
 - **Smaller changes:** registry key written to `/etc/ssh/devbox_keys` each boot (key rotation reaches existing homes); home top directory chowned every boot; a new ClientToken per launch attempt; the tick runs every 2 minutes (`tick_minutes`); docs live in `docs/devbox.md` rather than numbered runbooks (avoids colliding with PR #4); Lambda code in `lambda/src/devbox` with modules `config, slack, commands, registry, ingress, state, ec2ops, metrics, messages, engine, watcher, worker`; tagging follows the `model-additions` convention (Org, Team, Project=multi-scale-devbox, Environment) and the S3 backend.
 - **G-family sizes added (2026-12-01):** the first probe rounds got `InsufficientInstanceCapacity` for every P type in every us-east-2 zone, so the stack gained `l40s` (g6e.4xlarge, 1×L40S) and `l40s4` (g6e.12xlarge, 4×L40S) for everyday work, with capacity blocks for A100/H100 work. G types count against the separate On-Demand G and VT quota (L-DB2E81BA, 0 in us-east-2 at the time); quota messages and the probe's quota check are per family. `default_size` stays `a100` until the G quota is granted.
 
+**2026-12-07, capacity probe results.** `scripts/capacity-probe.sh --default-vpc` ran in us-east-2, availability mode, all three zones, from 2026-12-01 22:38 UTC to 2026-12-04 22:29 UTC. The Mac slept for part of the P run, so it covers 13 of 24 UTC hours; the L40S run covers all 24.
+
+| Type | Attempts | Launched | Result |
+|---|---|---|---|
+| p4d.24xlarge (8×A100) | 87 | 0 | 86 `InsufficientInstanceCapacity`, 1 `InternalError` |
+| p5.4xlarge (1×H100) | 87 | 0 | all `InsufficientInstanceCapacity` |
+| g6e.4xlarge (1×L40S) | 136 | 81 (60%) | 58–61% in every zone; median 13 s to running, max 27 s |
+| g6e.12xlarge (4×L40S) | 135 | 1 (1%) | the one success was in us-east-2c at 06:14 UTC |
+
+1×L40S during the US workday (14:00–23:00 UTC): 8 of 42 (19%) on Thursday 2026-12-03, 25 of 31 (81%) on Friday 2026-12-04. Evenings and nights (00:00–13:00 UTC): 45 of 60 (75%).
+
+- **On-demand P is a no-go** for dev boxes in us-east-2: zero launches in 174 attempts. A100/H100 work goes to capacity blocks, which is also how full training runs will get H100s (team call, 2026-12-02).
+- **On-demand 4×L40S is a no-go:** 1 launch in 135 attempts.
+- **On-demand 1×L40S is inconclusive.** At 60% overall, no zone meets the 80% bar, and the two workdays disagree. Shreyas agreed (2026-12-02) to use L40S for short dev runs if AWS can supply them. Before relying on it, probe `--types l40sx1` alone through more workdays, with the Mac awake.
+- **G quota** (L-DB2E81BA) raised from 0 to 96 vCPUs in us-east-2 on 2026-12-02.
+- **`default_size` stays `a100`** for now. It cannot launch on demand, but changing it waits on the 1×L40S result. Options if 1×L40S stays below the bar:
+  - an On-Demand Capacity Reservation for one g6e.4xlarge (about $2,190/month; it uses 16 vCPUs of the G quota);
+  - probing us-west-2, where the G quota is already 128;
+  - capacity blocks for all GPU work.
+- **Probe cost note:** g6e instances take about 7 minutes to terminate, so a round of six attempts takes about 40 minutes. EC2 does not bill an instance once it is shutting down. `caffeinate -i` does not stop a closed-lid Mac on battery from sleeping, which pauses the probe.
+
 ---
 
 ## Product Contract
@@ -667,7 +688,7 @@ No gate touches AWS or Slack. The existing purchase (7), runtime (26), and, if m
 ## Risks & Dependencies
 
 - **Quota is 128 vCPUs.** One A100 box (plus one small box) at a time; a second A100 request gets the R5 quota message. 8×H100 needs the quota raised to 192.
-- **On-demand p5 capacity is not guaranteed.** The probe (U2) measures it before rollout. The move and capacity-block paths are the fallbacks.
+- **On-demand GPU capacity in us-east-2 is the main risk, and it has materialized.** The probe (U2) found no on-demand P capacity in 174 attempts, 4×L40S launched once in 135 attempts, and 1×L40S launched 60% of the time (see the 2026-12-07 revision log). The move and capacity-block paths are the fallbacks; whether dev boxes can rely on on-demand 1×L40S is still open.
 - **SSM tunnel idle behavior is unverified for long VS Code sessions.** Research found reports of port-forward sessions dropping. The runbook's first-session checklist includes a 2-hour soak with `ServerAliveInterval 30` and a 60-minute idle timeout in the Session Manager preferences. Those preferences are a Region-wide document that may already exist, so the runbook sets them by CLI and Terraform does not manage them.
 - **Instance-role credentials are readable by anyone with a shell on the box** (hop limit 2 for docker). The role is deliberately tiny (KTD14). Scientists only reach their own box (U9).
 - **Volume initialization cost.** Provisioned Rate for Volume Initialization is billed per GiB of snapshot data; the exact rate was not confirmed. A move of a 2 TB volume takes about 2 hours at 300 MiB/s to fully warm. The volume is usable immediately, but slower until then.
