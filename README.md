@@ -11,6 +11,7 @@ Operational documentation:
 - [docs/runbooks.md](docs/runbooks.md) — purchase, pre-activation provisioning, launch, block expiry and data safety, teardown order, next block, FSx toggling, credentials hygiene.
 - [docs/admin-access.md](docs/admin-access.md) — connecting via EC2 Instance Connect, plus the sample admin IAM policy.
 - [docs/model-additions.md](docs/model-additions.md) — the CPU host for the aerosol model-addition automation (`stacks/model-additions/`).
+- [docs/devbox.md](docs/devbox.md) — on-demand GPU dev boxes started and stopped from Slack (`stacks/devbox/`): setup, the capacity probe week, onboarding, connecting, zone moves, break-glass.
 
 ## What each apply creates — and spends
 
@@ -20,13 +21,15 @@ Operational documentation:
 | **purchase** stack with `capacity_block_offering_id` + `expected_upfront_fee` set | The capacity block reservation | The **full upfront fee, immediately, non-refundable** — typically four to five figures |
 | **runtime** stack with `launch_instance = false` | VPC, public subnet, IGW, security group, key pair; FSx for Lustre + S3 link if `enable_fsx = true` | VPC pieces are effectively free; **FSx bills hourly from creation**, block active or not |
 | **runtime** stack with `launch_instance = true` | The GPU instance(s) in the block | Block compute is already paid; adds the gp3 root EBS volume(s) and data transfer |
+| **devbox** stack | VPC, IAM, launch template, two Lambdas, session table, scientist registry, snapshot policy, Slack secret container | About $0.40/month plus a few dollars of Lambda and metrics. **GPU boxes bill only while a scientist runs one** ($21.96/hour for 8×A100, $55.04 for 8×H100, $6.88 for 1×H100, $3.00 for 1×L40S, $10.49 for 4×L40S); **home volumes and their snapshots bill continuously** (about $80/month per TB). Created by the worker Lambda, never by `tofu apply` |
 
 ## Repository layout
 
 - `stacks/purchase/` — search capacity block offerings and (deliberately, double-confirmed) purchase one. Isolated state; **write-once** — one purchase per state.
 - `stacks/runtime/` — VPC, security, key pair, GPU instance(s), optional FSx for Lustre. Isolated state; one deployment per block.
 - `stacks/model-additions/` — CPU host for the aerosol model-addition runners: VPC, no-inbound security group, SSM-only role, Ubuntu instance, data volume, on/off switch. Isolated state.
-- `scripts/` — helper scripts ([scripts/generate-key.sh](scripts/generate-key.sh) for local SSH key generation).
+- `stacks/devbox/` — on-demand GPU dev boxes driven from Slack: network, IAM, launch template, the ingress and worker Lambdas (stdlib Python in `lambda/src`), the session table and scientist registry. Sessions and home volumes are created by the worker, never held in state. Isolated state.
+- `scripts/` — helper scripts: [generate-key.sh](scripts/generate-key.sh) for local SSH key generation, [capacity-probe.sh](scripts/capacity-probe.sh) to measure on-demand GPU capacity per zone, [devbox-ssh-config.sh](scripts/devbox-ssh-config.sh) for a scientist's SSH config.
 - `docs/` — plans, runbooks, and the admin access guide.
 
 The two stacks keep separate state on purpose: nothing you do in the runtime stack — including `tofu destroy` — can ever touch the non-refundable reservation.
@@ -148,7 +151,10 @@ Run `pre-commit install` after cloning. The gates:
 
 - `tofu fmt` / `tofu validate` — style and schema correctness, per stack.
 - `tflint` — provider-aware argument linting.
-- `tofu test` — 6 purchase-stack and 26 runtime-stack tests, all mocked and plan-only: they prove the purchase gating, preconditions, and validations **without AWS credentials and without spending anything**. Run them from each stack directory.
+- `tofu test` — 7 purchase-stack, 26 runtime-stack and 9 model-additions tests, all mocked and plan-only: they prove the purchase gating, preconditions, and validations **without AWS credentials and without spending anything**. Run them from each stack directory.
+- Dev boxes: 23 plan tests in `stacks/devbox` (`tofu test`), and 180 offline Python tests for the Lambda code, the boot script and the helper scripts (`pytest stacks/devbox`; setup in [docs/devbox.md](docs/devbox.md#tests)). `ruff`, `shellcheck` and `gitleaks` run as pre-commit hooks.
 - The `tofu_trivy` and `tofu_docs` hooks ship commented out in `.pre-commit-config.yaml` — enable them once `trivy` / `terraform-docs` are installed locally.
+
+CI ([`.github/workflows/tests.yml`](.github/workflows/tests.yml)) runs `tofu test` in every stack that has a `tests/` directory, and the dev-box Python tests, on each pull request and on `main`. It holds no AWS credentials and needs none.
 
 No gate performs a real AWS apply. Real-account smoke checks (connecting, mounting `/data`) are operator steps documented in [docs/runbooks.md](docs/runbooks.md).

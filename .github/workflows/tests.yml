@@ -1,0 +1,84 @@
+# Runs every stack's offline tests on pull requests and on main.
+#
+# Nothing here touches AWS: the OpenTofu plan tests use mocked providers, and
+# the Python tests run against fakes. The workflow has no credentials and needs
+# none, and its token can only read the repository.
+
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tofu:
+    name: OpenTofu plan tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.12.6
+          tofu_wrapper: false
+
+      # Every stack with a tests/ directory, so a new stack is covered as soon
+      # as it has tests. init skips the S3 backend: the tests never read state.
+      - name: tofu test, each stack
+        run: |
+          failed=""
+          for tests in stacks/*/tests; do
+            dir="$(dirname "$tests")"
+            compgen -G "$tests/*.tftest.hcl" >/dev/null || continue
+            echo "::group::$dir"
+            if tofu -chdir="$dir" init -backend=false -input=false -no-color >/dev/null \
+              && tofu -chdir="$dir" test -no-color; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error title=tofu test failed::$dir"
+              failed="$failed $dir"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            exit 1
+          fi
+
+  python:
+    name: Dev box Python tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Lambda runtime's version (stacks/devbox/lambda.tf).
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: stacks/devbox/lambda/requirements-dev.txt
+
+      - name: Install test dependencies
+        run: pip install -r stacks/devbox/lambda/requirements-dev.txt
+
+      # The boot-script and helper-script tests skip their shellcheck checks
+      # when shellcheck is missing; fail instead, so CI never skips them.
+      - name: Check shellcheck is installed
+        run: shellcheck --version
+
+      - name: pytest
+        run: python -m pytest -q stacks/devbox

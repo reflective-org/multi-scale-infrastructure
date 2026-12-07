@@ -1,0 +1,5 @@
+# Test-only dependencies. The Lambdas themselves use only the standard library
+# and the boto3 bundled with the Lambda runtime.
+boto3>=1.40
+moto[dynamodb]>=5.1,<6
+pytest>=8
